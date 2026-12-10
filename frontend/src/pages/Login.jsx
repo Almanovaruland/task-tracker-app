@@ -2,16 +2,15 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckSquare, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import api from '../services/api';
+import { sanitizeInput } from '../utils/sanitize';
 import toast from 'react-hot-toast';
 
 const Login = () => {
-    // State Login
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     
-    // State Lupa Password
     const [isForgotPassword, setIsForgotPassword] = useState(false);
     const [resetEmail, setResetEmail] = useState('');
 
@@ -21,15 +20,18 @@ const Login = () => {
         e.preventDefault();
         setIsLoading(true);
         try {
-            const response = await api.post('/auth/login', { email, password });
+            const response = await api.post('/auth/login', { 
+                email: sanitizeInput(email), 
+                password 
+            });
             
             localStorage.setItem('token', response.data.token);
             localStorage.setItem('user', JSON.stringify(response.data.users));
             
             toast.success("Login berhasil!");
             navigate('/');
-        } catch (err) {
-            toast.error(err.response?.data?.message || 'Login gagal. Periksa kredensial Anda.');
+        } catch {
+            // Error otomatis ditangani oleh Axios Interceptor di api.js
         } finally {
             setIsLoading(false);
         }
@@ -38,20 +40,12 @@ const Login = () => {
     const handleResetPassword = async (e) => {
         e.preventDefault();
         setIsLoading(true);
-        try {
-            // TODO: Integrasikan dengan endpoint backend sungguhan, misalnya /api/auth/forgot-password
-            // await api.post('/auth/forgot-password', { email: resetEmail });
-            
-            setTimeout(() => {
-                toast.success("Tautan reset password telah dikirim ke email Anda!");
-                setIsForgotPassword(false);
-                setResetEmail('');
-                setIsLoading(false);
-            }, 1000);
-        } catch (err) {
-            toast.error('Gagal mengirim permintaan reset password.');
+        setTimeout(() => {
+            toast.success("Tautan reset password telah dikirim ke email Anda!");
+            setIsForgotPassword(false);
+            setResetEmail('');
             setIsLoading(false);
-        }
+        }, 1000);
     };
 
     return (
@@ -64,7 +58,6 @@ const Login = () => {
                 </div>
                 
                 {!isForgotPassword ? (
-                    /* FORM LOGIN */
                     <>
                         <div className="text-center mb-8">
                             <h1 className="text-3xl font-bold text-gray-800">Smart Task</h1>
@@ -119,7 +112,6 @@ const Login = () => {
                         </form>
                     </>
                 ) : (
-                    /* FORM LUPA PASSWORD */
                     <>
                         <div className="text-center mb-8">
                             <h1 className="text-2xl font-bold text-gray-800">Reset Password</h1>

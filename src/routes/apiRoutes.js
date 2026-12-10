@@ -13,6 +13,7 @@ router.get('/users', authenticateToken, userController.getAllUsers);
 
 // === ENDPOINT PROJECTS ===
 router.get('/projects', authenticateToken, projectController.getAllProjects);
+router.get('/projects/:id', authenticateToken, projectController.getProjectById);
 router.post('/projects', authenticateToken, authorizeRole(['manager']), projectController.createProject);
 router.put('/projects/:id', authenticateToken, authorizeRole(['manager']), projectController.updateProject);
 router.delete('/projects/:id', authenticateToken, authorizeRole(['manager']), projectController.deleteProject);

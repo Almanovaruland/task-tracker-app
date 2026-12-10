@@ -1,31 +1,29 @@
 const jwt = require('jsonwebtoken');
+const { AppError } = require('./errorHandler');
 
-// Middleware untuk memverifikasi token JWT (Authentication)
+// Middleware untuk memverifikasi token JWT (Authentication -> 401)
 exports.authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
-    // Format header biasanya: "Bearer <token>"
     const token = authHeader && authHeader.split(' ')[1];
 
     if (!token) {
-        return res.status(401).json({ message: 'Akses ditolak. Token tidak ditemukan.' });
+        return next(new AppError('Akses ditolak. Token tidak ditemukan.', 401, 'UNAUTHORIZED'));
     }
 
     jwt.verify(token, process.env.JWT_SECRET, (err, user) => {
         if (err) {
-            return res.status(403).json({ message: 'Token tidak valid atau sudah kedaluwarsa.' });
+            return next(err); // Otomatis ditangkap errorHandler sebagai 401
         }
-        
-        // Simpan data payload JWT ke objek request (req.user) agar bisa dipakai controller
         req.user = user; 
         next();
     });
 };
 
-// Middleware untuk membatasi akses berdasarkan role (Authorization)
+// Middleware untuk membatasi akses berdasarkan role (Authorization -> 403)
 exports.authorizeRole = (roles) => {
     return (req, res, next) => {
-        if (!roles.includes(req.user.role)) {
-            return res.status(403).json({ message: 'Anda tidak memiliki izin (role) untuk mengakses ini.' });
+        if (!req.user || !roles.includes(req.user.role)) {
+            return next(new AppError('Anda tidak memiliki izin (role) untuk mengakses ini.', 403, 'FORBIDDEN_ROLE'));
         }
         next();
     };

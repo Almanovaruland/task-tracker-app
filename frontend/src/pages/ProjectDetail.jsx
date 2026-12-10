@@ -1,22 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import dayjs from 'dayjs';
-import toast from 'react-hot-toast';
 import { ArrowLeft, Plus } from 'lucide-react';
 import api from '../services/api';
 import TaskForm from '../components/TaskForm';
+import { CardSkeleton, ErrorState } from '../components/UXStates';
 
 const ProjectDetail = () => {
     const { id } = useParams();
     const [project, setProject] = useState(null);
     const [tasks, setTasks] = useState([]);
     const [showForm, setShowForm] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState(null);
 
     const userString = localStorage.getItem('user');
     const user = userString ? JSON.parse(userString) : { role: 'staff' };
     const isManager = user.role === 'manager';
 
-    const fetchProjectDetails = async () => {
+    // Fungsi fetch yang bisa dipanggil ulang saat tombol "Coba Lagi" atau setelah tambah task
+    const fetchProjectDetails = useCallback(async () => {
         try {
             const [pRes, tRes] = await Promise.all([
                 api.get(`/projects/${id}`),
@@ -24,12 +27,54 @@ const ProjectDetail = () => {
             ]);
             setProject(pRes.data.data);
             setTasks(tRes.data.data || []);
-        } catch (error) {
-            toast.error("Gagal memuat rincian project");
+            setError(null);
+        } catch {
+            setError("Gagal memuat rincian project.");
+        } finally {
+            setIsLoading(false);
         }
+    }, [id]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadInitialData = async () => {
+            try {
+                const [pRes, tRes] = await Promise.all([
+                    api.get(`/projects/${id}`),
+                    api.get('/tasks', { params: { project_id: id } })
+                ]);
+                if (isMounted) {
+                    setProject(pRes.data.data);
+                    setTasks(tRes.data.data || []);
+                    setError(null);
+                }
+            } catch {
+                if (isMounted) {
+                    setError("Gagal memuat rincian project.");
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        loadInitialData();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [id]);
+
+    const handleRetry = () => {
+        setIsLoading(true);
+        setError(null);
+        fetchProjectDetails();
     };
 
-    useEffect(() => { fetchProjectDetails(); }, [id]);
+    if (isLoading) return <div className="max-w-7xl mx-auto pt-6"><CardSkeleton /></div>;
+    if (error) return <div className="max-w-7xl mx-auto pt-6"><ErrorState message={error} onRetry={handleRetry} /></div>;
 
     return (
         <div className="max-w-7xl mx-auto space-y-6">
@@ -61,7 +106,7 @@ const ProjectDetail = () => {
                 <h3 className="font-bold text-lg text-gray-800 mb-4">Daftar Tugas Project Ini</h3>
                 <div className="space-y-3">
                     {tasks.map(task => (
-                        <div key={task.id} className="p-4 bg-[#f0f4fd] rounded-xl flex justify-between items-center">
+                        <Link to={`/tasks/${task.id}`} key={task.id} className="p-4 bg-[#f0f4fd] hover:bg-[#e4ebfa] transition-colors rounded-xl flex justify-between items-center">
                             <div>
                                 <p className="font-bold text-gray-800">{task.title}</p>
                                 <p className="text-xs text-gray-400">Assignee: {task.assignee_names || 'Unassigned'} | Due: {dayjs(task.due_date).format('DD MMM YYYY')}</p>
@@ -69,7 +114,7 @@ const ProjectDetail = () => {
                             <span className="capitalize px-3 py-1 bg-white rounded-lg text-xs font-bold text-[#362765]">
                                 {task.status?.replace('_', ' ')}
                             </span>
-                        </div>
+                        </Link>
                     ))}
                     {tasks.length === 0 && <p className="text-sm text-gray-400 italic">Belum ada tugas di project ini.</p>}
                 </div>

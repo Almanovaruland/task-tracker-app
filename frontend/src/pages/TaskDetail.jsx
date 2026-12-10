@@ -19,20 +19,59 @@ const TaskDetail = () => {
     const user = userString ? JSON.parse(userString) : { id: 0, role: 'staff' };
     const isManager = user.role === 'manager';
 
-    let assigneeIds = [];
-    if (task?.assignee_ids) {
-        if (Array.isArray(task.assignee_ids)) {
-            assigneeIds = task.assignee_ids.map(Number);
-        } else {
-            assigneeIds = String(task.assignee_ids).split(',').map(aid => Number(aid.trim()));
-        }
-    }
+    const assigneeIds = Array.isArray(task?.assignee_ids) 
+        ? task.assignee_ids.map(Number) 
+        : task?.assignee_ids 
+            ? String(task.assignee_ids).split(',').map(aid => Number(aid.trim())) 
+            : [];
 
     const isAssignee = assigneeIds.includes(Number(user.id));
     const canChangeStatus = isManager || isAssignee;
 
-    // 1. Bungkus dengan useCallback agar aman dimasukkan ke dalam useEffect
-    const fetchTaskDetail = useCallback(async () => {
+    // 1. Fetch awal & listener Socket.IO di dalam useEffect (aman dari aturan set-state-in-effect)
+    useEffect(() => {
+        let isMounted = true;
+
+        const loadInitialTask = async () => {
+            try {
+                const res = await api.get(`/tasks/${id}`);
+                if (isMounted) {
+                    setTask(res.data.data);
+                    setError(null);
+                }
+            } catch {
+                if (isMounted) {
+                    setError("Gagal memuat rincian task. Periksa koneksi Anda.");
+                }
+            } finally {
+                if (isMounted) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        loadInitialTask();
+
+        const socket = initiateSocketConnection();
+
+        const handleTaskUpdate = (payload) => {
+            const updatedTask = payload.data || payload; 
+            if (String(updatedTask.id) === String(id)) {
+                setTask(prevTask => ({ ...prevTask, ...updatedTask }));
+                toast.success("Status diperbarui secara live!", { id: 'socket-toast' });
+            }
+        };
+
+        socket.on('task:updated', handleTaskUpdate);
+
+        return () => {
+            isMounted = false;
+            socket.off('task:updated', handleTaskUpdate);
+        };
+    }, [id]);
+
+    // 2. Fungsi refresh manual untuk tombol "Coba Lagi" di ErrorState
+    const refreshTaskDetail = useCallback(async () => {
         setIsLoading(true);
         setError(null);
         try {
@@ -43,44 +82,16 @@ const TaskDetail = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [id]); // id menjadi dependency di sini
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        fetchTaskDetail();
-
-        const socket = initiateSocketConnection();
-
-        const handleTaskUpdate = (payload) => {
-            console.log("Socket task:updated diterima:", payload);
-            const updatedTask = payload.data || payload; 
-            
-            if (String(updatedTask.id) === String(id)) {
-                setTask(prevTask => ({ ...prevTask, ...updatedTask }));
-                toast.success("Status diperbarui secara live oleh sistem!", { id: 'socket-toast' });
-            }
-        };
-
-        socket.on('task:updated', handleTaskUpdate);
-
-        return () => {
-            socket.off('task:updated', handleTaskUpdate);
-        };
-    }, [id, fetchTaskDetail]);
+    }, [id]);
 
     const handleStatusChange = async (newStatus) => {
         const previousStatus = task.status; 
-        
-        // Optimistic Update: UI berubah duluan tanpa nunggu server
         setTask(prev => ({ ...prev, status: newStatus }));
 
         try {
             await api.put(`/tasks/${id}/status`, { status: newStatus });
-            // Tidak perlu memanggil toast sukses di sini karena socket sudah memunculkannya
-        } catch (error) {
-            // Rollback UI jika API ternyata gagal
+        } catch {
             setTask(prev => ({ ...prev, status: previousStatus }));
-            toast.error(error.response?.data?.message || "Koneksi terputus. Status dikembalikan.");
         }
     };
 
@@ -96,7 +107,7 @@ const TaskDetail = () => {
     if (error) {
         return (
             <div className="max-w-4xl mx-auto pt-10">
-                <ErrorState message={error} onRetry={fetchTaskDetail} />
+                <ErrorState message={error} onRetry={refreshTaskDetail} />
             </div>
         );
     }

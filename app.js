@@ -16,7 +16,7 @@ process.on('unhandledRejection', (reason, promise) => {
 const authRoutes = require('./src/routes/authRoutes');
 const apiRoutes = require('./src/routes/apiRoutes');
 const socketConfig = require('./src/config/socket');
-const { errorHandler } = require('./src/middleware/errorHandler');
+const { AppError, errorHandler } = require('./src/middleware/errorHandler');
 
 const app = express();
 const server = http.createServer(app);
@@ -30,12 +30,9 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api', apiRoutes);
 
-// Handler Rute Tidak Ditemukan (404)
-app.use((req, res) => {
-    res.status(404).json({
-        code: 'ENDPOINT_NOT_FOUND',
-        message: `Endpoint ${req.method} ${req.originalUrl} tidak ditemukan.`
-    });
+// Handler Rute Tidak Ditemukan (404) -> Lempar ke Global Error Handler
+app.use((req, res, next) => {
+    next(new AppError(`Endpoint ${req.method} ${req.originalUrl} tidak ditemukan.`, 404, 'ENDPOINT_NOT_FOUND'));
 });
 
 // Express Global Error Handler (Wajib paling bawah)

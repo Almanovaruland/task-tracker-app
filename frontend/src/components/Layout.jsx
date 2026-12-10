@@ -4,7 +4,7 @@ import { LayoutDashboard, CheckSquare, LogOut, UserCircle, Bell, Menu, X, Mailbo
 import toast from 'react-hot-toast';
 import dayjs from 'dayjs';
 import 'dayjs/locale/id';
-import { initiateSocketConnection } from '../services/socket';
+import { initiateSocketConnection, disconnectSocket } from '../services/socket';
 
 dayjs.locale('id');
 
@@ -35,17 +35,16 @@ const Layout = () => {
     const isManager = user.role === 'manager';
     
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    
     const [notifications, setNotifications] = useState([]);
     const [isNotifOpen, setIsNotifOpen] = useState(false);
-    
     const notifRef = useRef(null);
 
     useEffect(() => {
         const socket = initiateSocketConnection();
         
         const handleNewAssignment = (payload) => {
-            if (!isManager) {
+            const assignedList = Array.isArray(payload?.assignees) ? payload.assignees.map(Number) : [];
+            if (!isManager && assignedList.includes(Number(user.id))) {
                 const newNotif = {
                     id: Date.now() + Math.random(),
                     title: "Tugas Baru Ditugaskan",
@@ -55,7 +54,7 @@ const Layout = () => {
                     link: payload?.task_id ? `/tasks/${payload.task_id}` : '/tasks'
                 };
                 setNotifications(prev => [newNotif, ...prev]);
-                toast("Tugas baru ditugaskan ke Anda!", { icon: "🔔", style: { background: '#362765', color: '#fff'} });
+                toast("Tugas baru ditugaskan ke Anda!", { icon: "🔔", style: { background: '#362765', color: '#fff' } });
             }
         };
 
@@ -70,7 +69,7 @@ const Layout = () => {
                     link: payload?.id ? `/tasks/${payload.id}` : '/tasks'
                 };
                 setNotifications(prev => [newNotif, ...prev]);
-                toast("Status tugas diperbarui oleh tim!", { icon: "📈", style: { background: '#10b981', color: '#fff'} });
+                toast("Status tugas diperbarui oleh tim!", { icon: "✅", style: { background: '#10b981', color: '#fff' } });
             }
         };
 
@@ -81,9 +80,8 @@ const Layout = () => {
             socket.off('task:assigned', handleNewAssignment);
             socket.off('task:updated', handleTaskUpdate);
         };
-    }, [isManager]);
+    }, [isManager, user.id]);
 
-    // Deteksi klik di luar untuk menutup panel notifikasi
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (notifRef.current && !notifRef.current.contains(event.target)) {
@@ -95,6 +93,7 @@ const Layout = () => {
     }, []);
 
     const handleLogout = () => {
+        disconnectSocket();
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         toast.success("Berhasil logout");
@@ -169,8 +168,6 @@ const Layout = () => {
                     </div>
 
                     <div className="flex items-center gap-3 md:gap-5">
-                        
-                        {/* WRAPPER NOTIFIKASI DROPDOWN */}
                         <div className="relative flex items-center gap-3 md:gap-4 border-r border-gray-100 pr-3 md:pr-5" ref={notifRef}>
                             <button 
                                 onClick={() => setIsNotifOpen(!isNotifOpen)} 
@@ -184,11 +181,8 @@ const Layout = () => {
                                 )}
                             </button>
 
-                            {/* PANEL NOTIFIKASI RESPONSIVE */}
                             {isNotifOpen && (
                                 <div className="fixed sm:absolute top-[75px] sm:top-[120%] left-[50%] sm:left-auto right-auto sm:right-0 -translate-x-1/2 sm:translate-x-0 w-[92vw] sm:w-[380px] bg-white rounded-2xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.15)] border border-gray-100 z-50 overflow-hidden flex flex-col max-h-[80vh] sm:max-h-[75vh]">
-                                    
-                                    {/* Header Panel */}
                                     <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
                                         <h3 className="font-bold text-gray-800 text-base">Notifikasi</h3>
                                         {unreadCount > 0 && (
@@ -197,8 +191,6 @@ const Layout = () => {
                                             </button>
                                         )}
                                     </div>
-                                    
-                                    {/* List Notifikasi */}
                                     <div className="overflow-y-auto divide-y divide-gray-50 flex-1">
                                         {notifications.length === 0 ? (
                                             <div className="p-10 text-center text-gray-400 flex flex-col items-center">
@@ -212,7 +204,6 @@ const Layout = () => {
                                                     onClick={() => handleNotificationItemClick(notif)}
                                                     className={`p-4 hover:bg-gray-50 cursor-pointer transition-colors flex gap-3.5 items-start ${!notif.isRead ? 'bg-[#f0f4fd]/50' : 'bg-white'}`}
                                                 >
-                                                    {/* Ikon Bulat */}
                                                     <div className="relative shrink-0 mt-0.5">
                                                         <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center">
                                                             <Mailbox size={18} />
@@ -221,8 +212,6 @@ const Layout = () => {
                                                             <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-red-500 rounded-full border-2 border-white"></span>
                                                         )}
                                                     </div>
-                                                    
-                                                    {/* Teks Konten */}
                                                     <div className="flex-1 min-w-0">
                                                         <h4 className={`text-sm leading-snug ${!notif.isRead ? 'font-bold text-gray-900' : 'font-semibold text-gray-700'}`}>
                                                             {notif.title}
@@ -238,8 +227,6 @@ const Layout = () => {
                                             ))
                                         )}
                                     </div>
-                                    
-                                    {/* Footer Panel */}
                                     {notifications.length > 0 && (
                                         <div className="p-3 border-t border-gray-100 bg-gray-50 text-center">
                                             <button 

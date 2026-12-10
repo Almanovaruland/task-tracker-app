@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import Select from 'react-select';
 import dayjs from 'dayjs';
 import toast from 'react-hot-toast';
 import api from '../services/api';
@@ -17,31 +18,34 @@ const TaskForm = ({ onSuccess, onCancel, defaultProjectId }) => {
     const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
+        let isMounted = true;
+
         const fetchOptions = async () => {
             try {
                 const [pRes, uRes] = await Promise.all([
                     api.get('/projects'),
                     api.get('/users')
                 ]);
-                const projectList = pRes.data.data || [];
-                const userList = uRes.data.data || [];
+                if (isMounted) {
+                    const projectList = pRes.data.data || [];
+                    const userList = (uRes.data.data || []).map(u => ({
+                        value: u.id,
+                        label: u.name
+                    }));
 
-                setOptions({ projects: projectList, users: userList });
-                if (projectList.length > 0 && !defaultProjectId) {
-                    setFormParams(prev => ({ ...prev, project_id: projectList[0].id }));
+                    setOptions({ projects: projectList, users: userList });
+                    if (projectList.length > 0 && !defaultProjectId) {
+                        setFormParams(prev => ({ ...prev, project_id: projectList[0].id }));
+                    }
                 }
             } catch (error) {
                 console.error("Gagal memuat opsi form:", error);
             }
         };
-        fetchOptions();
-    }, [defaultProjectId]);
 
-    const handleAssigneeToggle = (userId) => {
-        setSelectedAssignees(prev => 
-            prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]
-        );
-    };
+        fetchOptions();
+        return () => { isMounted = false; };
+    }, [defaultProjectId]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -58,19 +62,71 @@ const TaskForm = ({ onSuccess, onCancel, defaultProjectId }) => {
 
         setIsSaving(true);
         try {
+            const assigneeIds = selectedAssignees.map(opt => opt.value);
+
             await api.post('/tasks', { 
                 ...formParams, 
                 title: cleanTitle,
                 description: cleanDescription,
-                assignees: selectedAssignees 
+                assignees: assigneeIds 
             });
             toast.success("Tugas berhasil dibuat!");
             if (onSuccess) onSuccess();
         } catch {
-            // Error otomatis ditangani dan ditampilkan sebagai toast oleh Axios Interceptor
+            // Error otomatis ditangani oleh Axios Interceptor di api.js
         } finally {
             setIsSaving(false);
         }
+    };
+
+    // Styling kustom agar tampilan react-select seragam dengan input Tailwind (#f0f4fd)
+    const customSelectStyles = {
+        control: (base, state) => ({
+            ...base,
+            backgroundColor: '#f0f4fd',
+            border: state.isFocused ? '2px solid #362765' : 'none',
+            borderRadius: '0.75rem',
+            padding: '0.25rem 0.5rem',
+            boxShadow: 'none',
+            minHeight: '46px',
+            fontSize: '0.875rem',
+            cursor: 'text'
+        }),
+        menu: (base) => ({
+            ...base,
+            borderRadius: '0.75rem',
+            overflow: 'hidden',
+            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)',
+            zIndex: 30
+        }),
+        option: (base, state) => ({
+            ...base,
+            backgroundColor: state.isSelected ? '#362765' : state.isFocused ? '#f0f4fd' : 'white',
+            color: state.isSelected ? 'white' : '#374151',
+            fontSize: '0.875rem',
+            cursor: 'pointer'
+        }),
+        multiValue: (base) => ({
+            ...base,
+            backgroundColor: '#362765',
+            borderRadius: '0.5rem',
+            padding: '1px 4px'
+        }),
+        multiValueLabel: (base) => ({
+            ...base,
+            color: 'white',
+            fontWeight: '600',
+            fontSize: '0.75rem'
+        }),
+        multiValueRemove: (base) => ({
+            ...base,
+            color: 'white',
+            ':hover': {
+                backgroundColor: '#251a4a',
+                color: '#f472b6',
+                borderRadius: '0.375rem'
+            }
+        })
     };
 
     return (
@@ -139,23 +195,20 @@ const TaskForm = ({ onSuccess, onCancel, defaultProjectId }) => {
             </div>
 
             <div>
-                <label className="block text-xs font-bold text-gray-500 mb-1">ASSIGN STAFF (MULTI-SELECT)</label>
-                <div className="bg-[#f0f4fd] p-3 rounded-xl max-h-32 overflow-y-auto space-y-2">
-                    {options.users.map(u => (
-                        <label key={u.id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-                            <input 
-                                type="checkbox" 
-                                checked={selectedAssignees.includes(u.id)} 
-                                onChange={() => handleAssigneeToggle(u.id)} 
-                                className="rounded text-[#362765]"
-                            />
-                            {u.name}
-                        </label>
-                    ))}
-                </div>
+                <label className="block text-xs font-bold text-gray-500 mb-1">ASSIGN STAFF (CARI & PILIH)</label>
+                <Select
+                    isMulti
+                    isSearchable
+                    options={options.users}
+                    value={selectedAssignees}
+                    onChange={setSelectedAssignees}
+                    placeholder="Ketik nama staff untuk mencari..."
+                    noOptionsMessage={() => "Nama staff tidak ditemukan"}
+                    styles={customSelectStyles}
+                />
             </div>
 
-            <div className="md:col-span-2 flex justify-end gap-2">
+            <div className="md:col-span-2 flex justify-end gap-2 pt-2">
                 {onCancel && (
                     <button type="button" onClick={onCancel} className="px-5 py-2.5 rounded-xl text-sm font-bold bg-gray-100 text-gray-600 hover:bg-gray-200">
                         Batal
